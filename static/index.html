@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Patient Comparison Tool</title>
+
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            background: linear-gradient(145deg, #6a11cb, #2575fc);
+            min-height: 100vh;
+        }
+        .upload-box {
+            transition: 0.2s;
+        }
+        .upload-box:hover {
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+
+<body class="flex flex-col items-center p-8 text-white">
+
+    <h1 class="text-4xl font-bold mb-12">Patient Comparison Tool</h1>
+
+    <!-- Upload Containers -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-10 w-full max-w-5xl">
+
+        <!-- PDF Upload -->
+        <div class="upload-box bg-white text-gray-800 p-8 rounded-2xl shadow-xl">
+            <h2 class="text-2xl font-bold mb-4">Upload PDF Files</h2>
+            <p class="mb-4 text-gray-600">Patient records in PDF format</p>
+
+            <label class="cursor-pointer">
+                <div class="border-2 border-dashed rounded-xl p-6 text-center hover:bg-gray-50">
+                    <span class="text-blue-600 underline">Click to upload</span> or drag and drop
+                    <input id="pdfInput" type="file" accept=".pdf"
+                           class="hidden" multiple />
+                </div>
+            </label>
+
+            <div class="mt-4">
+                <h3 class="font-semibold">Uploaded Files</h3>
+                <ul id="pdfList" class="mt-2 text-sm text-gray-600"></ul>
+            </div>
+        </div>
+
+        <!-- Excel Upload -->
+        <div class="upload-box bg-white text-gray-800 p-8 rounded-2xl shadow-xl">
+            <h2 class="text-2xl font-bold mb-4">Upload Excel Files</h2>
+            <p class="mb-4 text-gray-600">Patient lists in Excel or CSV format</p>
+
+            <label class="cursor-pointer">
+                <div class="border-2 border-dashed rounded-xl p-6 text-center hover:bg-gray-50">
+                    <span class="text-green-600 underline">Click to upload</span> or drag and drop
+                    <input id="excelInput" type="file"
+                           accept=".xlsx,.xls,.csv"
+                           class="hidden" multiple />
+                </div>
+            </label>
+
+            <div class="mt-4">
+                <h3 class="font-semibold">Uploaded Files</h3>
+                <ul id="excelList" class="mt-2 text-sm text-gray-600"></ul>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Compare Button -->
+    <div class="w-full max-w-2xl text-center mt-12">
+        <button id="compareBtn"
+            disabled
+            class="w-full py-4 text-xl font-semibold rounded-full bg-gray-400 cursor-not-allowed transition">
+            🔍 Compare Patient Records
+        </button>
+
+        <p id="compareHelp" class="mt-3 text-gray-200">
+            Upload Excel files (min 2) OR Excel + PDF to enable comparison
+        </p>
+    </div>
+
+    <!-- Download Section -->
+    <div class="w-full max-w-2xl text-center mt-6">
+        <button id="downloadBtn" disabled
+            class="w-full py-3 text-lg font-semibold rounded-full bg-gray-500 cursor-not-allowed transition">
+            ⬇️ Download Comparison Report
+        </button>
+    </div>
+
+    <!-- Logs -->
+    <div class="w-full max-w-4xl bg-white text-gray-900 rounded-xl p-6 mt-10 shadow-lg">
+        <h3 class="text-xl font-bold mb-3">Processing Logs</h3>
+        <pre id="logBox" class="text-sm h-64 overflow-y-auto bg-gray-100 p-4 rounded-lg"></pre>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+        const pdfInput = document.getElementById("pdfInput");
+        const excelInput = document.getElementById("excelInput");
+
+        const pdfList = document.getElementById("pdfList");
+        const excelList = document.getElementById("excelList");
+
+        const compareBtn = document.getElementById("compareBtn");
+        const downloadBtn = document.getElementById("downloadBtn");
+        const logBox = document.getElementById("logBox");
+        const compareHelp = document.getElementById("compareHelp");
+
+        let uploadedPDFs = [];
+        let uploadedExcel = [];
+
+        // ---------------------------------------------------------------
+        // UPDATE COMPARE BUTTON LOGIC (FIXED)
+        // ---------------------------------------------------------------
+        function updateCompareButton() {
+            const excelCount = uploadedExcel.length;
+            const pdfCount = uploadedPDFs.length;
+
+            const allowExcelToExcel = excelCount >= 2;
+            const allowPdfToExcel = excelCount >= 1 && pdfCount >= 1;
+
+            const enabled = allowExcelToExcel || allowPdfToExcel;
+
+            compareBtn.disabled = !enabled;
+
+            if (enabled) {
+                compareBtn.classList.remove("bg-gray-400", "cursor-not-allowed");
+                compareBtn.classList.add("bg-gradient-to-r", "from-blue-500", "to-purple-500", "cursor-pointer");
+
+                compareHelp.textContent = "Ready to compare!";
+                compareHelp.classList.add("text-green-300", "font-semibold");
+            } else {
+                compareBtn.classList.add("bg-gray-400", "cursor-not-allowed");
+                compareBtn.classList.remove("bg-gradient-to-r", "from-blue-500", "to-purple-500");
+
+                compareHelp.textContent = "Upload Excel files (min 2) OR Excel + PDF to enable comparison";
+                compareHelp.classList.remove("text-green-300", "font-semibold");
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // PDF Upload Handler
+        // ---------------------------------------------------------------
+        pdfInput.addEventListener("change", async (e) => {
+            for (const file of e.target.files) {
+                uploadedPDFs.push(file.name);
+
+                pdfList.innerHTML += `<li class="mt-1">${file.name}</li>`;
+
+                const formData = new FormData();
+                formData.append("file", file);
+
+                await fetch("/api/upload/pdf", {
+                    method: "POST",
+                    body: formData,
+                });
+            }
+            updateCompareButton();
+        });
+
+        // ---------------------------------------------------------------
+        // Excel Upload Handler
+        // ---------------------------------------------------------------
+        excelInput.addEventListener("change", async (e) => {
+            for (const file of e.target.files) {
+                uploadedExcel.push(file.name);
+
+                excelList.innerHTML += `<li class="mt-1">${file.name}</li>`;
+
+                const formData = new FormData();
+                formData.append("file", file);
+
+                await fetch("/api/upload/excel", {
+                    method: "POST",
+                    body: formData,
+                });
+            }
+            updateCompareButton();
+        });
+
+        // ---------------------------------------------------------------
+        // Compare Button Handler
+        // ---------------------------------------------------------------
+        compareBtn.addEventListener("click", async () => {
+            compareBtn.disabled = true;
+            compareBtn.textContent = "Processing...";
+            logBox.textContent = "Starting comparison...\n";
+
+            await fetch("/api/compare", { method: "POST" });
+
+            pollStatus();
+        });
+
+        // ---------------------------------------------------------------
+        // Poll Processing Status
+        // ---------------------------------------------------------------
+        async function pollStatus() {
+            const interval = setInterval(async () => {
+                const response = await fetch("/api/status");
+                const data = await response.json();
+
+                logBox.textContent = data.logs.join("\n");
+
+                if (!data.processing) {
+                    clearInterval(interval);
+
+                    if (data.report_ready) {
+                        downloadBtn.disabled = false;
+                        downloadBtn.classList.remove("bg-gray-500", "cursor-not-allowed");
+                        downloadBtn.classList.add("bg-green-500", "cursor-pointer");
+                        compareBtn.textContent = "Comparison Complete!";
+                    }
+                }
+            }, 1000);
+        }
+
+        // ---------------------------------------------------------------
+        // Download Report
+        // ---------------------------------------------------------------
+        downloadBtn.addEventListener("click", () => {
+            window.location.href = "/api/download";
+        });
+    </script>
+
+</body>
+</html>
